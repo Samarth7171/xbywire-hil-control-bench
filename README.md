@@ -4,6 +4,13 @@ Four-node hardware-in-the-loop demonstrator for redundant telemetry, frame valid
 
 > **Safety boundary:** educational bench prototype only. Not certified, not ISO 26262 ASIL-D compliant, not DO-178C compliant, and not suitable for vehicle or aircraft installation. Firmware handles synthetic command telemetry only; it has no physical actuator output. Use simulated loads only.
 
+## Project highlights
+
+- Four microcontroller nodes: two Arduino Nano telemetry lanes, an ESP32 supervisor and an ESP32-C3 fault injector.
+- Configured 50 Hz telemetry, 100 Hz supervisory task and 10 Hz HMI task.
+- CRC-8 frame integrity, freshness monitoring, command range checks and supervisory lane selection.
+- [Portfolio case study and demonstration guide](portfolio/project-page.md).
+
 ## Architecture
 
 ```mermaid
@@ -52,7 +59,7 @@ README.md
 |---|---|---|
 | `0` | Normal / recovery | Lane A resumes and supervisor requests sync |
 | `1` | CRC XOR `0xFF` | Lane A frames rejected |
-| `2` | Command `250` | Plausibility rejection (`<=90`) |
+| `2` | Command `250` inserted after CRC calculation | Frame rejection; this stimulus also invalidates CRC, so it does not independently verify the range check |
 | `3` | Silent Lane A | 150 ms freshness timeout |
 
 ## States and DTCs
@@ -93,7 +100,7 @@ Use a resistor divider on each 5 V Nano TX-to-ESP32 RX path. Confirm common grou
 | SW1 door input | D2 to GND, `INPUT_PULLUP` |
 | Beacon LED | D5 through 220 Ω to GND |
 
-Beacon is ON when door is open or supervisor alarm `'A'` is active; `'N'` clears the alarm request.
+Beacon is ON when the door input reads HIGH or a supervisor alarm `'A'` is active; `'N'` clears the alarm request. Lane B supports these alarm commands, but the current supervisor firmware does not transmit them.
 
 ### ESP32-C3 SuperMini
 | Function | Pin |
@@ -124,6 +131,14 @@ Libraries: `Wire`, `Adafruit_GFX`, `Adafruit_SSD1306`, ESP32 `SoftwareSerial` / 
 - Measure actual lane phase error over time.
 - Verify recovery and record false mismatch / failover rates.
 - Test parser, CRC, timeout and voter transitions independently.
+
+## Static review findings and validation limits
+
+- The alive counter is transmitted and range-checked, but sequence progression is not monitored; repeated valid frames can refresh the freshness timer.
+- The mismatch counter increments on supervisor iterations, not necessarily on distinct received frames.
+- Two disagreeing lanes alone cannot establish which lane is correct; selection of B is a configured policy, not proof of fault isolation.
+- OLED transfers occur while holding the shared mutex; actual supervisory timing and jitter need measurement.
+- Configured rates, thresholds and expected transitions are not measured performance results. Compilation, hardware testing and timing validation remain pending.
 
 ## Future roadmap
 
